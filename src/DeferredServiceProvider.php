@@ -10,6 +10,7 @@ use SameOldNick\BackupManager\Broadcasting\Access\ChannelAccessManager;
 use SameOldNick\BackupManager\Broadcasting\Access\Stores\CacheStore;
 use SameOldNick\BackupManager\Contracts\ChannelAccessStore;
 use SameOldNick\BackupManager\Contracts\ConfigProvider;
+use SameOldNick\BackupManager\Services\BackupFileMetadataService;
 use SameOldNick\BackupManager\SpatieBackup\DatabaseConfigProvider;
 use Spatie\Backup\Config\Config;
 
@@ -34,6 +35,7 @@ class DeferredServiceProvider extends BaseServiceProvider implements DeferrableP
         $this->rebindSpatieBackupConfig();
         $this->bindContracts();
         $this->bindChannelServices();
+        $this->app->scoped(BackupFileMetadataService::class);
     }
 
     /**
@@ -48,6 +50,7 @@ class DeferredServiceProvider extends BaseServiceProvider implements DeferrableP
             ConfigProvider::class,
             ChannelAccessStore::class,
             ChannelAccessManager::class,
+            BackupFileMetadataService::class,
         ];
     }
 

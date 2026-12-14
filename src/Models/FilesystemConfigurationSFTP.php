@@ -102,6 +102,8 @@ class FilesystemConfigurationSFTP extends Model implements FilesystemConfigurati
             'privateKey' => $this->private_key,
             'passphrase' => $this->passphrase,
             'root' => $this->root,
+            'timeout' => 5,
+            'maxTries' => 1,
             ...$extra,
         ];
     }

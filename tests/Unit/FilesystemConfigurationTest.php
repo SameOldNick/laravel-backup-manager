@@ -235,4 +235,87 @@ class FilesystemConfigurationTest extends TestCase
         $this->assertEquals($sftpConfig->password, $config['password']);
         $this->assertEquals($sftpConfig->root, $config['root']);
     }
+
+    /**
+     * Ensures dynamic SFTP disks use conservative connection defaults.
+     */
+    public function test_dynamic_sftp_disks_use_conservative_connection_defaults(): void
+    {
+        $sftpConfig = FilesystemConfigurationSFTP::create([
+            'host' => 'sftp.example.com',
+            'port' => 22,
+            'username' => 'user',
+            'password' => 'password',
+            'root' => '/',
+            'extra' => null,
+        ]);
+
+        $fsConfig = FilesystemConfiguration::factory()->create([
+            'disk_type' => 'sftp',
+            'is_active' => true,
+            'configurable_type' => $sftpConfig->getMorphClass(),
+            'configurable_id' => $sftpConfig->id,
+        ]);
+
+        $config = $fsConfig->getFilesystemConfig();
+
+        $this->assertSame(5, $config['timeout']);
+        $this->assertSame(1, $config['maxTries']);
+    }
+
+    /**
+     * Ensures the destination `extra` JSON can raise the SFTP connection defaults.
+     */
+    public function test_dynamic_sftp_disks_allow_extra_to_override_connection_defaults(): void
+    {
+        $sftpConfig = FilesystemConfigurationSFTP::create([
+            'host' => 'sftp.example.com',
+            'port' => 22,
+            'username' => 'user',
+            'password' => 'password',
+            'root' => '/',
+            'extra' => [
+                'timeout' => 30,
+                'maxTries' => 3,
+            ],
+        ]);
+
+        $fsConfig = FilesystemConfiguration::factory()->create([
+            'disk_type' => 'sftp',
+            'is_active' => true,
+            'configurable_type' => $sftpConfig->getMorphClass(),
+            'configurable_id' => $sftpConfig->id,
+        ]);
+
+        $config = $fsConfig->getFilesystemConfig();
+
+        $this->assertSame(30, $config['timeout']);
+        $this->assertSame(3, $config['maxTries']);
+    }
+
+    /**
+     * Ensures dynamic FTP disks use a conservative connection timeout.
+     */
+    public function test_dynamic_ftp_disks_use_a_conservative_connection_timeout(): void
+    {
+        $ftpConfig = FilesystemConfigurationFTP::create([
+            'host' => 'ftp.example.com',
+            'port' => 21,
+            'username' => 'user',
+            'password' => 'password',
+            'root' => '/',
+            'extra' => null,
+        ]);
+
+        $fsConfig = FilesystemConfiguration::factory()->create([
+            'disk_type' => 'ftp',
+            'is_active' => true,
+            'configurable_type' => $ftpConfig->getMorphClass(),
+            'configurable_id' => $ftpConfig->id,
+        ]);
+
+        $config = $fsConfig->getFilesystemConfig();
+
+        $this->assertSame(5, $config['timeout']);
+    }
 }

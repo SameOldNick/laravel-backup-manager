@@ -70,6 +70,31 @@ Storage destinations (local, FTP, SFTP) are stored as database records and resol
 
 Each destination has a unique slug that becomes its Laravel disk name.
 
+### Fast Backup Listings for Remote Destinations
+
+The backups list resolves file metadata in batches. Local destinations are listed once per directory, and remote FTP/SFTP destinations are served from a cache so rendering the list never blocks on an unreachable host:
+
+- Each disk and directory is listed with a single `listContents()` call per request.
+- Remote listings are cached (`backup-manager.file_metadata.ttl`, 15 minutes by default) and refreshed by the queued `SameOldNick\BackupManager\Jobs\RefreshBackupFileListing` job.
+- When metadata is not cached yet, the file is assumed to exist and the page renders immediately instead of waiting for the network.
+- `BackupProjectionSubscriber` warms the listing after a successful backup and refreshes it after cleanup; deleting a `BackupFile` removes the path from the cache.
+
+Dynamic SFTP and FTP destinations use conservative connection defaults (`timeout` 5 seconds and `maxTries` 1 for SFTP). Raise them through the destination's `extra` JSON when a slow host needs it:
+
+```php
+$destination->configurable->update([
+    'extra' => ['timeout' => 30, 'maxTries' => 3],
+]);
+```
+
+File metadata can also be resolved explicitly, or side-effect-free serialization can be enabled by setting `backup-manager.serialize_file_metadata` to `false` and using `BackupFile::present()`:
+
+```php
+use SameOldNick\BackupManager\Services\BackupFileMetadataService;
+
+$metadata = app(BackupFileMetadataService::class)->forFiles($files);
+```
+
 ### Built on Spatie Backup
 
 The package wraps [spatie/laravel-backup](https://github.com/spatie/laravel-backup) and extends its configuration. All Spatie Backup features — file selection, database dumping, compression, encryption, notifications, and health checks — work as expected.

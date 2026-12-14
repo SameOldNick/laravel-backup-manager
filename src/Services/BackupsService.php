@@ -4,18 +4,21 @@ namespace SameOldNick\BackupManager\Services;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\URL;
+use SameOldNick\BackupManager\DataTransferObjects\BackupFileMetadata;
 use SameOldNick\BackupManager\Enums\BackupStatus;
 use SameOldNick\BackupManager\Models\Backup;
 use SameOldNick\BackupManager\Models\Collections\BackupCollection;
 
 class BackupsService
 {
+    protected readonly BackupFileMetadataService $fileMetadata;
+
     /**
      * Initializes BackupsService instance.
      */
-    public function __construct()
+    public function __construct(?BackupFileMetadataService $fileMetadata = null)
     {
-        //
+        $this->fileMetadata = $fileMetadata ?? app(BackupFileMetadataService::class);
     }
 
     /**
@@ -31,23 +34,127 @@ class BackupsService
         $backupsQuery =
             Backup::query()->withTrashed()->with('file', function ($query) {
                 $query->withTrashed();
-            })
-                ->when($status !== null, function ($query) use ($status) {
-                    $query->afterQuery(function ($backups) use ($status) {
-                        return $backups->filter(fn (Backup $backup) => $backup->status === $status);
-                    });
-                })
-                ->when($query, function ($queryBuilder) use ($query) {
-                    $queryBuilder->where(function ($q) use ($query) {
-                        $q->where('uuid', 'like', "%{$query}%")
-                            ->orWhere('status', 'like', "%{$query}%")
-                            ->orWhereHas('file', function ($q) use ($query) {
-                                $q->where('path', 'like', "%{$query}%");
-                            });
-                    });
+            });
+
+        $this->applyStatusFilter($backupsQuery, $status);
+        $this->applySearchFilter($backupsQuery, $query);
+
+        /** @var BackupCollection $backups */
+        $backups = new BackupCollection($backupsQuery->latest()->get());
+
+        if ($status === BackupStatus::Failed || $status === BackupStatus::Deleted) {
+            return $backups;
+        }
+
+        $metadata = $this->fileMetadata->forFiles(
+            $backups->map(fn (Backup $backup) => $backup->file)->filter()
+        );
+
+        if ($status === null) {
+            return $backups;
+        }
+
+        return $backups->filter(
+            fn (Backup $backup) => $this->matchesStatus($backup, $status, $metadata)
+        );
+    }
+
+    /**
+     * Applies statuses that can be determined from database columns.
+     */
+    protected function applyStatusFilter(Builder $query, ?BackupStatus $status): void
+    {
+        if ($status === null) {
+            return;
+        }
+
+        if ($status === BackupStatus::Deleted) {
+            $query->whereNotNull('deleted_at');
+
+            return;
+        }
+
+        $query->whereNull('deleted_at');
+
+        if ($status === BackupStatus::Failed) {
+            $query->whereNotNull('error_message')->where('error_message', '<>', '');
+        } else {
+            $query->where(function (Builder $query) {
+                $query->whereNull('error_message')->orWhere('error_message', '');
+            });
+        }
+    }
+
+    /**
+     * Applies the search query filter.
+     */
+    protected function applySearchFilter(Builder $query, ?string $search): void
+    {
+        if (! $search) {
+            return;
+        }
+
+        $query->where(function (Builder $query) use ($search) {
+            $query->where('uuid', 'like', "%{$search}%")
+                ->orWhere('error_message', 'like', "%{$search}%")
+                ->orWhereHas('file', function (Builder $query) use ($search) {
+                    $query->where('path', 'like', "%{$search}%");
                 });
 
-        return new BackupCollection($backupsQuery->latest()->get());
+            $this->applyStatusSearch($query, strtolower($search));
+        });
+    }
+
+    /**
+     * Applies a status value search to the query.
+     */
+    protected function applyStatusSearch(Builder $query, string $search): void
+    {
+        $status = BackupStatus::tryFrom($search);
+
+        match ($status) {
+            BackupStatus::Deleted => $query->orWhereNotNull('deleted_at'),
+            BackupStatus::Failed => $query->orWhere(
+                fn (Builder $query) => $query->whereNull('deleted_at')
+                    ->whereNotNull('error_message')
+                    ->where('error_message', '<>', '')
+            ),
+            BackupStatus::Successful => $query->orWhere(
+                fn (Builder $query) => $query->whereNull('deleted_at')
+                    ->where(fn (Builder $query) => $query->whereNull('error_message')->orWhere('error_message', ''))
+            ),
+            default => null,
+        };
+    }
+
+    /**
+     * Determines whether a backup matches the requested status.
+     *
+     * @param  array<string, BackupFileMetadata>  $metadata
+     */
+    protected function matchesStatus(Backup $backup, BackupStatus $status, array $metadata): bool
+    {
+        if ($backup->trashed()) {
+            return $status === BackupStatus::Deleted;
+        }
+
+        if (! empty($backup->error_message)) {
+            return $status === BackupStatus::Failed;
+        }
+
+        $file = $backup->file;
+
+        if ($file === null) {
+            return $status === BackupStatus::FileNotFound;
+        }
+
+        $exists = ($metadata[$file->getKey()] ?? $this->fileMetadata->for($file))->exists;
+
+        return match ($status) {
+            BackupStatus::Successful => $exists,
+            BackupStatus::FileNotFound => ! $exists,
+            default => false,
+        };
     }
 
     /**

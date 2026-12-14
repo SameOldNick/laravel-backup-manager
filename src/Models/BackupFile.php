@@ -14,7 +14,9 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use League\MimeTypeDetection\FinfoMimeTypeDetector;
+use SameOldNick\BackupManager\DataTransferObjects\BackupFileMetadata;
 use SameOldNick\BackupManager\Models\Factories\BackupFileFactory;
+use SameOldNick\BackupManager\Services\BackupFileMetadataService;
 
 /**
  * @property string $id
@@ -77,6 +79,20 @@ final class BackupFile extends Model
     ];
 
     /**
+     * Gets the accessors to append to the model's array form.
+     *
+     * @return array<int, string>
+     */
+    protected function getArrayableAppends()
+    {
+        if (! config('backup-manager.serialize_file_metadata', true)) {
+            return [];
+        }
+
+        return parent::getArrayableAppends();
+    }
+
+    /**
      * Gets the parent user model
      */
     public function user(): MorphTo
@@ -99,6 +115,8 @@ final class BackupFile extends Model
      */
     public function delete()
     {
+        app(BackupFileMetadataService::class)->invalidatePath($this->disk, $this->path);
+
         if (! is_null($this->fileable)) {
             if (method_exists($this->fileable, 'removeFileOnDelete') && $this->fileable->removeFileOnDelete()) {
                 $this->removeFile();
@@ -136,23 +154,8 @@ final class BackupFile extends Model
     protected function fileExists(): Attribute
     {
         return Attribute::get(
-            fn ($value, $attributes = []) => $this->storageFileExists($attributes['path'] ?? null)
+            fn () => app(BackupFileMetadataService::class)->for($this)->exists
         )->shouldCache();
-    }
-
-    /**
-     * Checks if the file exists in storage.
-     *
-     * @param  string|null  $path  The path to the file
-     * @return bool True if the file exists, false otherwise
-     */
-    private function storageFileExists(?string $path): bool
-    {
-        try {
-            return $this->getStorageDisk()->exists($path);
-        } catch (\InvalidArgumentException) {
-            return false;
-        }
     }
 
     /**
@@ -171,24 +174,28 @@ final class BackupFile extends Model
      */
     protected function meta(): Attribute
     {
-        $defaults = [];
+        return Attribute::get(
+            fn () => app(BackupFileMetadataService::class)->for($this)->toMeta()
+        )->shouldCache();
+    }
 
-        return Attribute::get(function ($value, $attributes = []) use ($defaults) {
-            if (! $this->storageFileExists($attributes['path'] ?? null)) {
-                return $defaults;
-            }
+    /**
+     * Presents the file in the shape expected by the backups list.
+     *
+     * @return array<string, mixed>
+     */
+    public function present(?BackupFileMetadata $metadata = null): array
+    {
+        $metadata ??= app(BackupFileMetadataService::class)->for($this);
+        $attributes = $this->attributesToArray();
 
-            $disk = $this->getStorageDisk();
+        unset($attributes['file_exists'], $attributes['meta']);
 
-            return [
-                'size' => $disk->size($attributes['path']),
-                'last_modified' => Carbon::parse($disk->lastModified($attributes['path'])),
-                // Don't use the Storage facade to get the mime type, as it will try to download
-                // the file, which can cause issues with large files or remote disks. Instead, we
-                // will use a custom method to determine the mime type.
-                'mime_type' => self::determineMimeType($attributes['path']),
-            ];
-        });
+        return [
+            ...$attributes,
+            'file_exists' => $metadata->exists,
+            'meta' => $metadata->toMeta(),
+        ];
     }
 
     /**

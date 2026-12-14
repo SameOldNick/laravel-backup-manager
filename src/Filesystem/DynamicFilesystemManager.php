@@ -53,6 +53,28 @@ class DynamicFilesystemManager extends FilesystemManager
      */
     protected function getDriverConfig(FilesystemConfigurationContract $config): array
     {
-        return $config->getFilesystemConfig();
+        $driverConfig = $config->getFilesystemConfig();
+
+        return [
+            ...$this->getConnectionDefaults($driverConfig['driver'] ?? null),
+            ...$driverConfig,
+        ];
+    }
+
+    /**
+     * Gets conservative connection defaults for dynamic remote disks.
+     *
+     * The destination's `extra` JSON is merged last by the configuration
+     * models, so consumers can raise these values.
+     *
+     * @return array<string, int>
+     */
+    protected function getConnectionDefaults(?string $driver): array
+    {
+        return match ($driver) {
+            'sftp' => ['timeout' => 5, 'maxTries' => 1],
+            'ftp' => ['timeout' => 5],
+            default => [],
+        };
     }
 }

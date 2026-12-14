@@ -35,14 +35,14 @@ Responders/ BackupDestinationsUiResponder, BackupsUiResponder, etc.
 DataTransferObjects/ Typed DTOs for responder methods
 Enums/ BackupTypes, BackupRunStatus, BackupStatus
 Http/Controllers/ Route controllers (BackupController, BackupDestinationsController, etc.)
-Jobs/ BackupJob (dispatched by scheduler or on-demand)
+Jobs/ BackupJob (dispatched by scheduler or on-demand), RefreshBackupFileListing (metadata cache)
 Notifiable/ Notifiable backup job
 Listeners/ BackupProjectionSubscriber (syncs Spatie events to DB models)
 Models/ BackupSchedule, CleanupSchedule, FilesystemConfiguration, BackupRun, Backup, BackupFile
 Collections/ Custom Eloquent collections
 Factories/ Model factories
 Providers/ BackupDatabaseConfigurationProvider
-Services/ PerformBackupService, BackupDestinationsService, BackupsService, etc.
+Services/ PerformBackupService, BackupDestinationsService, BackupsService, BackupFileMetadataService, etc.
 SpatieBackup/ Bridge layer: DatabaseConfigProvider, DatabaseBackupConfigProvider,
 DatabaseDestinationConfigProvider, BackupRunner, BackupJobFactory
 Broadcasting/ Channel access management, notifications, artisan broadcaster
@@ -87,6 +87,26 @@ provides only the backend responder layer.
 
 Each destination generates a unique `slug` that becomes its Laravel disk name (`driver_name`). Only active destinations
 (`is_active = true`) are returned to Spatie Backup.
+
+Dynamic SFTP and FTP destinations use conservative connection defaults (SFTP `timeout` 5 / `maxTries` 1, FTP
+`timeout` 5) so an unreachable host cannot hold a request for tens of seconds. The destination's `extra` JSON is merged
+last, so consumers can raise the values when needed.
+
+### Backup file metadata
+
+`BackupsService::getBackups()` resolves file metadata through `BackupFileMetadataService` instead of probing disks per
+row:
+
+- Local disks (including `dynamic-*` destinations whose `disk_type` is `local`) are listed once per disk and directory
+  with `listContents()`.
+- Remote destinations are read from the `backup-manager.file_metadata.cache_store` only. On a cache miss or stale
+  entry a `RefreshBackupFileListing` job is queued and the file is treated as existing with empty `meta`.
+- `BackupProjectionSubscriber` warms the listing after a successful backup and refreshes it after cleanup;
+  `BackupFile::delete()` removes the path from the cache.
+- `BackupFile::present()` returns the serialized file shape (`file_exists`, `meta`) without performing storage I/O.
+
+`serialize_file_metadata` (default `true`) keeps the 4.x model serialization shape. Set it to `false` and return
+`BackupFile::present()` from a responder to make model serialization side-effect free.
 
 ### Backup runs
 

@@ -93,6 +93,7 @@ class FilesystemConfigurationFTP extends Model implements FilesystemConfiguratio
             'username' => $this->username,
             'password' => $this->password,
             'root' => $this->root,
+            'timeout' => 5,
             ...$extra,
         ];
     }

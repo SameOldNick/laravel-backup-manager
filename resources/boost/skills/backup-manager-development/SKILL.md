@@ -87,6 +87,46 @@ $destination->sftpConfiguration()->create([
 
 The `driver_name` accessor generates the disk name from the slug. Only active destinations are returned to Spatie Backup. Use `BackupDestinationsService` for higher-level CRUD operations.
 
+### Resolving backup file metadata
+
+Remote backup destinations must not be probed while rendering the backups list. Use
+`SameOldNick\BackupManager\Services\BackupFileMetadataService` (or let `BackupsService::getBackups()` do it
+automatically):
+
+```php
+use SameOldNick\BackupManager\Services\BackupFileMetadataService;
+
+$metadata = app(BackupFileMetadataService::class)->forFiles($backup->file ? [$backup->file] : []);
+
+// Keyed by BackupFile id
+$file = $metadata[$backup->file->id] ?? null;
+$file?->known;       // false when the listing has not been cached yet
+$file?->exists;      // assumed true for unresolved remote files
+$file?->size;
+$file?->lastModified;
+$file?->mimeType;
+$file?->toMeta();    // ['size' => ..., 'last_modified' => ..., 'mime_type' => ...] or []
+```
+
+- Local disks are listed once per disk and directory per request.
+- Remote listings are cached by `backup-manager.file_metadata.ttl` (900 seconds) and refreshed by the queued
+  `RefreshBackupFileListing` job, throttled by `refresh_throttle` (300 seconds).
+- A successful backup warms the listing, a successful cleanup refreshes it, and deleting a `BackupFile` removes the
+  path from the cache.
+- `BackupFile::present()` returns the serialized shape (`file_exists`, `meta`) using cached metadata.
+
+To keep the 4.x serialized shape, leave `backup-manager.serialize_file_metadata` at `true`. To make model serialization
+side-effect free, set it to `false` and return `present()`/DTO data from your responder.
+
+Dynamic SFTP/FTP destinations default to `timeout` 5 and (SFTP) `maxTries` 1. Override them through the destination's
+`extra` JSON:
+
+```php
+$destination->configurable->update([
+    'extra' => ['timeout' => 30, 'maxTries' => 3],
+]);
+```
+
 ### Creating a backup schedule
 
 ```php

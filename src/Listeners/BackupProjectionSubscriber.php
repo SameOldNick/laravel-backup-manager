@@ -2,9 +2,10 @@
 
 namespace SameOldNick\BackupManager\Listeners;
 
-use SameOldNick\BackupManager\Models\Backup;
 use Illuminate\Events\Dispatcher;
 use Illuminate\Support\Facades\Auth;
+use SameOldNick\BackupManager\Models\Backup;
+use SameOldNick\BackupManager\Services\BackupFileMetadataService;
 use Spatie\Backup\BackupDestination\Backup as SpatieBackup;
 use Spatie\Backup\BackupDestination\BackupDestination;
 use Spatie\Backup\Events\BackupHasFailed;
@@ -13,6 +14,13 @@ use Spatie\Backup\Events\CleanupWasSuccessful;
 
 class BackupProjectionSubscriber
 {
+    protected readonly BackupFileMetadataService $fileMetadata;
+
+    public function __construct(?BackupFileMetadataService $fileMetadata = null)
+    {
+        $this->fileMetadata = $fileMetadata ?? app(BackupFileMetadataService::class);
+    }
+
     /**
      * Handle the successful backup event.
      */
@@ -23,11 +31,19 @@ class BackupProjectionSubscriber
         $backupModel = Backup::create();
 
         if ($newestBackup = $backupDestination->newestBackup()) {
-            $backupModel->file()->save(Backup::createFile(
+            $file = Backup::createFile(
                 $newestBackup,
                 $backupDestination,
                 Auth::user()
-            ));
+            );
+
+            $backupModel->file()->save($file);
+
+            $this->fileMetadata->rememberFile(
+                $file,
+                (int) $newestBackup->sizeInBytes(),
+                $newestBackup->date(),
+            );
         }
     }
 
@@ -63,6 +79,8 @@ class BackupProjectionSubscriber
                 $model->delete();
             }
         }
+
+        $this->fileMetadata->refresh($backupDestination->diskName(), $backupDestination->backupName());
     }
 
     /**

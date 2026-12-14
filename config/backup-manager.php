@@ -106,6 +106,91 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Backup File Metadata
+    |--------------------------------------------------------------------------
+    |
+    | The backups list resolves file metadata without blocking on remote disks.
+    | Local disks are listed inline, while remote destinations are served from
+    | the cache store below and refreshed by a queued job.
+    |
+    */
+    'file_metadata' => [
+        /**
+         * The cache store used for remote directory listings.
+         * Set to null to use the application's default cache store.
+         *
+         * @var string|null
+         */
+        'cache_store' => env('BACKUP_FILE_METADATA_CACHE_STORE', null),
+
+        /**
+         * How long (in seconds) a cached directory listing is considered fresh.
+         *
+         * @var int
+         */
+        'ttl' => (int) env('BACKUP_FILE_METADATA_TTL', 900),
+
+        /**
+         * How long (in seconds) to wait before queuing another refresh for the
+         * same disk and directory. This keeps a dead host from being retried on
+         * every request.
+         *
+         * @var int
+         */
+        'refresh_throttle' => (int) env('BACKUP_FILE_METADATA_REFRESH_THROTTLE', 300),
+
+        /**
+         * The queue connection used by the refresh job.
+         * Set to null to use the application's default connection.
+         *
+         * @var string|BackedEnum|null
+         */
+        'queue_connection' => env(
+            'BACKUP_FILE_METADATA_QUEUE_CONNECTION',
+            env('BACKUP_QUEUE_CONNECTION', null)
+        ),
+
+        /**
+         * The queue name used by the refresh job.
+         * Set to null to use the connection's default queue.
+         *
+         * @var string|BackedEnum|null
+         */
+        'queue' => env(
+            'BACKUP_FILE_METADATA_QUEUE',
+            env('BACKUP_QUEUE_NAME', null)
+        ),
+
+        /**
+         * The number of seconds the refresh job may run before timing out.
+         *
+         * @var int
+         */
+        'job_timeout' => (int) env('BACKUP_FILE_METADATA_JOB_TIMEOUT', 15),
+
+        /**
+         * When metadata has not been resolved yet, assume the file exists.
+         * This keeps an unreachable destination from marking backups as missing.
+         *
+         * @var bool
+         */
+        'assume_exists' => (bool) env('BACKUP_FILE_METADATA_ASSUME_EXISTS', true),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Serialize File Metadata
+    |--------------------------------------------------------------------------
+    |
+    | When enabled, `BackupFile` models append `file_exists` and `meta` to their
+    | array form, preserving the 4.x serialization shape. Disable this when the
+    | front-end resolves metadata through `BackupFileMetadataService` instead.
+    |
+    */
+    'serialize_file_metadata' => (bool) env('BACKUP_MANAGER_SERIALIZE_FILE_METADATA', true),
+
+    /*
+    |--------------------------------------------------------------------------
     | Jobs
     |--------------------------------------------------------------------------
     | Here you can specify the default configuration for each job type.
