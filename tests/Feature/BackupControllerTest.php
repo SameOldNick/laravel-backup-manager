@@ -2,10 +2,12 @@
 
 namespace SameOldNick\BackupManager\Tests\Feature;
 
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\Fluent\AssertableJson;
 use SameOldNick\BackupManager\Models\Backup;
 use SameOldNick\BackupManager\Models\Factories\BackupFileFactory;
+use SameOldNick\BackupManager\Services\BackupsService;
 use SameOldNick\BackupManager\Testing\Concerns;
 use SameOldNick\BackupManager\Tests\TestCase;
 
@@ -273,5 +275,42 @@ class BackupControllerTest extends TestCase
 
         $response->assertOk();
         $response->assertStreamedContent('Test content');
+    }
+
+    /**
+     * It uses the configured route name prefix when generating download links.
+     */
+    public function test_generates_backup_download_link_using_configured_route_name(): void
+    {
+        config()->set('backup-manager.routes.all.as', 'manager.');
+        config()->set('backup-manager.routes.download.as', 'download.');
+        config()->set('backup-manager.routes.files.as', 'files.');
+
+        Route::get('/custom-files/{file}', fn () => '')
+            ->name('manager.download.files.file');
+
+        $backup = Backup::factory()->successful()->create();
+
+        $url = app(BackupsService::class)->createBackupDownloadLink($backup);
+
+        $this->assertStringContainsString('/custom-files/'.$backup->file->id, $url);
+    }
+
+    /**
+     * It uses an explicitly provided route name when generating download links.
+     */
+    public function test_generates_backup_download_link_using_explicit_route_name(): void
+    {
+        Route::get('/explicit-files/{file}', fn () => '')
+            ->name('explicit.file');
+
+        $backup = Backup::factory()->successful()->create();
+
+        $url = app(BackupsService::class)->createBackupDownloadLink(
+            $backup,
+            routeName: 'explicit.file'
+        );
+
+        $this->assertStringContainsString('/explicit-files/'.$backup->file->id, $url);
     }
 }

@@ -162,14 +162,34 @@ class BackupsService
      *
      * @param  Backup  $backup  The backup instance for which to create the download link
      * @param  int  $expiresIn  The number of seconds until the link expires (default: 300 seconds)
+     * @param  string|null  $routeName  The name of the route to use for the download link
      * @return string A temporary signed URL for downloading the backup file
      */
-    public function createBackupDownloadLink(Backup $backup, int $expiresIn = 300): string
+    public function createBackupDownloadLink(Backup $backup, int $expiresIn = 300, ?string $routeName = null): string
     {
+        $routeName ??= $this->backupFileRouteName();
+
         return $expiresIn > 0 ? URL::temporarySignedRoute(
-            'backup.file',
+            $routeName,
             $expiresIn,
             ['file' => $backup->file]
-        ) : URL::signedRoute('backup.file', ['file' => $backup->file]);
+        ) : URL::signedRoute($routeName, ['file' => $backup->file]);
+    }
+
+    /**
+     * Gets the route name for the signed backup file download route.
+     *
+     * The route is registered inside the `routes.all`, `routes.download` and
+     * `routes.files` groups, so the name is the concatenation of their `as`
+     * prefixes and the route's own `file` name.
+     */
+    protected function backupFileRouteName(): string
+    {
+        return implode('', [
+            config('backup-manager.routes.all.as', 'backup.'),
+            config('backup-manager.routes.download.as', ''),
+            config('backup-manager.routes.files.as', ''),
+            'file',
+        ]);
     }
 }
