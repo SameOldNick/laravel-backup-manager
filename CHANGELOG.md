@@ -2,6 +2,46 @@
 
 All notable changes will be documented in this file.
 
+## v4.1.0 - 2026-12-13
+
+### Added
+
+- Added `SameOldNick\BackupManager\Services\BackupFileMetadataService` and the readonly `SameOldNick\BackupManager\DataTransferObjects\BackupFileMetadata` DTO, which resolve backup file metadata in batches. Local destinations are listed once per directory per request; remote destinations are served from the cache only.
+- Added the queued `SameOldNick\BackupManager\Jobs\RefreshBackupFileListing` job (one attempt, bounded timeout) to refresh a cached disk and directory listing.
+- Added the `backup-manager.file_metadata` config block: `cache_store`, `ttl`, `refresh_throttle`, `queue_connection`, `queue`, `job_timeout` and `assume_exists`. Defaults are a 15-minute cache on the default store with a 5-minute refresh throttle, and unresolved files are assumed to exist.
+- Added `backup-manager.serialize_file_metadata` (default `true`) to control whether `BackupFile` appends `file_exists` and `meta` during serialization. Set it to `false` to opt into side-effect-free serialization and read metadata explicitly.
+- Added `BackupFile::present()`, which returns the existing serialized file shape using resolved metadata without performing storage I/O.
+- `BackupsService::createBackupDownloadLink()` now accepts an optional route name, so applications that register the download route under a custom name can generate signed links without changing the package config.
+- Added conservative connection defaults for dynamic remote destinations: SFTP uses `timeout` 5 seconds and `maxTries` 1, FTP uses `timeout` 5 seconds. Both can be raised through the destination's `extra` JSON.
+
+### Fixed
+
+- Fixed the backups list (`GET /backup/backups`) performing up to four blocking disk operations per backup row. On unreachable SFTP/FTP destinations this caused requests to hit `max_execution_time` and return a 500 after roughly 30 seconds.
+- Fixed `BackupFile::meta` calling `exists()` a second time instead of reusing the cached `file_exists` value, and cached `size`/`lastModified` per request.
+- Fixed `BackupsService::getBackups()` evaluating the `status` accessor (and therefore an `exists()` call) for every backup row when filtering by status. `deleted` and `failed` are now filtered in SQL, and `successful`/`file_not_found` use batched metadata.
+- Fixed the backups search query emitting an invalid `status` column reference on databases that reject unknown identifiers. Status values from the search query are now matched using `deleted_at` and `error_message`.
+- Fixed `BackupsService::createBackupDownloadLink()` hardcoding the `backup.file` route name, which broke signed download links when the configured `routes.all.as` name prefix (or the download/files group `as` prefixes) was customized.
+- Fixed the testing `BackupsUiResponder` serializing Eloquent models (and therefore touching the disk) when building its test response.
+
+### Refactored
+
+- `BackupFile::file_exists` and `meta` resolve through `BackupFileMetadataService`, with per-request memoization shared with the backups list.
+- `BackupProjectionSubscriber` warms the listing for the new file after a successful backup and refreshes the destination directory after cleanup.
+- `BackupFile::delete()` removes the file from the cached listing before deleting the record.
+- `DynamicFilesystemManager` applies remote connection defaults so custom `FilesystemConfiguration` implementations also get the conservative values.
+
+### Documentation
+
+- Documented the new `file_metadata` config, `serialize_file_metadata`, explicit `present()` usage, and the SFTP/FTP timeout defaults in the README, Boost guideline and skill, and the configuration wiki page.
+
+### Upgrade Notes
+
+- This release is a drop-in `composer update`; no public contracts, status enum values, DTOs, responder contracts or JSON field names changed.
+- Remote directory listings now come from the cache. Run a queue worker so `RefreshBackupFileListing` can populate it, and use a cache store shared by the web and queue servers. Until a listing is cached, files are assumed to exist and `meta` is `[]`.
+- Existing consumers keep the `file_exists` and `meta` fields because `serialize_file_metadata` defaults to `true`. To stop model serialization from resolving metadata, set `BACKUP_MANAGER_SERIALIZE_FILE_METADATA=false` and return `BackupFile::present()` (or `BackupFileMetadataService` results) from your responder.
+- Dynamic SFTP destinations now default to a 5-second timeout and one connection attempt instead of 10 seconds and four attempts, and FTP destinations default to a 5-second timeout instead of 90 seconds. If a slow destination needs more room, add `timeout` and `maxTries` to its `extra` JSON.
+- New environment variables: `BACKUP_FILE_METADATA_CACHE_STORE`, `BACKUP_FILE_METADATA_TTL`, `BACKUP_FILE_METADATA_REFRESH_THROTTLE`, `BACKUP_FILE_METADATA_QUEUE_CONNECTION`, `BACKUP_FILE_METADATA_QUEUE`, `BACKUP_FILE_METADATA_JOB_TIMEOUT`, `BACKUP_FILE_METADATA_ASSUME_EXISTS`, and `BACKUP_MANAGER_SERIALIZE_FILE_METADATA`.
+
 ## v4.0.1 - 2026-11-05
 
 ### Fixed
