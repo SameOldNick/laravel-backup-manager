@@ -7,14 +7,6 @@ use SameOldNick\BackupManager\Models\BackupFile;
 class BackupDownloadService
 {
     /**
-     * Initializes BackupsService instance.
-     */
-    public function __construct()
-    {
-        //
-    }
-
-    /**
      * Opens a read stream for the given backup file.
      *
      * @param  BackupFile  $file  The backup file for which to open the download stream

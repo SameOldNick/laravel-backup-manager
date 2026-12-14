@@ -10,11 +10,13 @@ use SameOldNick\BackupManager\Models\Collections\BackupMonitorCollection;
 
 class BackupMonitorsService
 {
-    public function __construct()
-    {
-        //
-    }
-
+    /**
+     * Retrieves a collection of backup monitors.
+     *
+     * @param  bool|null  $active  Optional filter to retrieve only active or inactive backup monitors
+     * @param  string|null  $query  Optional search query to filter backup monitors by name
+     * @return BackupMonitorCollection A collection of BackupMonitor models matching the specified criteria
+     */
     public function getBackupMonitors(?bool $active = null, ?string $query = null): BackupMonitorCollection
     {
         $monitorQuery = BackupMonitor::query()
@@ -26,6 +28,12 @@ class BackupMonitorsService
         return $monitorQuery->latest()->get();
     }
 
+    /**
+     * Creates a new backup monitor based on the provided data.
+     *
+     * @param  CreateBackupMonitorData  $data  The data for creating the backup monitor
+     * @return BackupMonitor The created backup monitor
+     */
     public function createBackupMonitor(CreateBackupMonitorData $data): BackupMonitor
     {
         return DB::transaction(function () use ($data) {
@@ -44,6 +52,13 @@ class BackupMonitorsService
         });
     }
 
+    /**
+     * Updates an existing backup monitor with the provided data.
+     *
+     * @param  BackupMonitor  $monitor  The backup monitor to update
+     * @param  UpdateBackupMonitorData  $data  The data for updating the backup monitor
+     * @return BackupMonitor The updated backup monitor
+     */
     public function updateBackupMonitor(BackupMonitor $monitor, UpdateBackupMonitorData $data): BackupMonitor
     {
         return DB::transaction(function () use ($monitor, $data) {
@@ -71,6 +86,11 @@ class BackupMonitorsService
         });
     }
 
+    /**
+     * Removes a backup monitor.
+     *
+     * @param  BackupMonitor  $monitor  The backup monitor to remove
+     */
     public function removeBackupMonitor(BackupMonitor $monitor): void
     {
         $monitor->delete();

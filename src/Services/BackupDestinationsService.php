@@ -15,14 +15,6 @@ use SameOldNick\BackupManager\Models\FilesystemConfigurationSFTP;
 class BackupDestinationsService
 {
     /**
-     * Initializes BackupsService instance.
-     */
-    public function __construct()
-    {
-        //
-    }
-
-    /**
      * Retrieves a collection of backup destinations, optionally filtered by active status and search query.
      *
      * @param  bool|null  $active  Optional filter to retrieve only active or inactive backup destinations

@@ -10,14 +10,6 @@ use SameOldNick\BackupManager\Models\Collections\CleanupScheduleCollection;
 class CleanupSchedulesService
 {
     /**
-     * Initializes CleanupSchedulesService instance.
-     */
-    public function __construct()
-    {
-        //
-    }
-
-    /**
      * Retrieves a collection of cleanup schedules.
      *
      * @return CleanupScheduleCollection A collection of CleanupSchedule models representing the cleanup schedules
